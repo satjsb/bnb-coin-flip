@@ -1,4 +1,182 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BNB Flip — BSC Testnet Crypto Coin Flip</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at top, #171b26 0%, #0b0e14 70%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+    /* 3D Coin Animation */
+    .coin-stage {
+      perspective: 1100px;
+      width: 148px;
+      height: 148px;
+      margin: 0 auto;
+    }
+    .coin {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 2.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .coin-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        inset 0 0 0 6px rgba(255, 255, 255, 0.18),
+        0 14px 35px rgba(243, 186, 47, 0.25);
+    }
+    .coin-heads {
+      background: linear-gradient(135deg, #facc15 0%, #f59e0b 55%, #b45309 100%);
+      color: #1c1917;
+      border: 4px solid #fde047;
+    }
+    .coin-tails {
+      background: linear-gradient(135deg, #38bdf8 0%, #0284c7 55%, #1e3a8a 100%);
+      color: #f8fafc;
+      border: 4px solid #7dd3fc;
+      transform: rotateY(180deg);
+    }
+    @keyframes coinBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      45% { transform: translateY(-48px) scale(1.12); }
+    }
+    .coin-bouncing {
+      animation: coinBounce 2.2s cubic-bezier(0.28, 0.84, 0.42, 1);
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="pb-16">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-lg mx-auto px-3.5 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-400 font-black text-lg">
+          ◈
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="font-extrabold text-sm tracking-tight text-white">BNB FLIP</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30">BSC TESTNET</span>
+          </div>
+          <p id="networkStatusText" class="text-[11px] text-slate-400">Chain ID: 97 • 1.95x Payout</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- In-Game Balance Pill -->
+        <button id="openCashierBtn" type="button" class="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-xl transition">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="headerBalanceText" class="font-mono-code text-xs font-bold text-white">0.0000</span>
+          <span class="text-[10px] font-bold text-amber-400">tBNB</span>
+          <span class="ml-0.5 text-[11px] bg-amber-400 text-slate-950 font-black px-1.5 rounded-md">+</span>
+        </button>
+
+        <!-- Connect Wallet Button -->
+        <button id="connectWalletBtn" type="button" class="bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-extrabold text-xs px-3 py-2 rounded-xl shadow-lg shadow-amber-400/20 transition">
+          Connect Wallet
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Wrong Network Warning Banner -->
+  <div id="wrongNetworkBanner" class="hidden max-w-lg mx-auto px-3.5 pt-3">
+    <div class="bg-rose-500/15 border border-rose-500/40 rounded-2xl p-3 flex items-center justify-between gap-3">
+      <div class="text-xs text-rose-200">
+        <strong class="block text-rose-100">Wrong Network Detected</strong>
+        Switch to BNB Smart Chain Testnet (Chain ID 97) to deposit.
+      </div>
+      <button id="switchNetworkBtn" type="button" class="shrink-0 bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold px-3 py-2 rounded-xl">
+        Switch to BSC Testnet
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Game Container -->
+  <main class="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
+
+    <!-- Treasury & Wallet Info Strip -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3 flex items-center justify-between text-xs">
+      <div>
+        <span class="text-slate-400 block text-[11px]">Treasury Vault (BSC Testnet)</span>
+        <span class="font-mono-code text-slate-200 font-semibold">0xee33...bb33</span>
+      </div>
+      <div class="text-right">
+        <span class="text-slate-400 block text-[11px]">Wallet tBNB Balance</span>
+        <span id="walletOnchainBalanceText" class="font-mono-code text-amber-300 font-bold">Not Connected</span>
+      </div>
+    </section>
+
+    <!-- Coin Flip Arena Card -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 shadow-2xl relative overflow-hidden">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Provably Fair Arena</span>
+        <span class="text-xs font-bold text-emerald-400 bg-emerald-400/10 border border-emerald-400/30 px-2.5 py-0.5 rounded-full">
+          Win Multiplier: 1.95x
+        </span>
+      </div>
+
+      <!-- 3D Coin Stage -->
+      <div class="py-5">
+        <div id="coinBounceWrapper" class="coin-stage">
+          <div id="coinElement" class="coin">
+            <div class="coin-face coin-heads">
+              <span class="text-3xl font-black tracking-tighter">BNB</span>
+              <span class="text-[11px] font-extrabold uppercase tracking-widest mt-0.5">HEADS</span>
+            </div>
+            <div class="coin-face coin-tails">
+              <span class="text-3xl font-black tracking-tighter">★</span>
+              <span class="text-[11px] font-extrabold uppercase tracking-widest mt-0.5">TAILS</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result Status Box -->
+      <div id="flipResultBanner" class="text-center mb-5 min-h-[44px] flex flex-col items-center justify-center">
+        <p class="text-sm font-bold text-slate-200">Pick Heads or Tails & Flip!</p>
+        <p class="text-xs text-slate-400">Min Bet: 0 tBNB (Free test flips enabled)</p>
+      </div>
+
+      <!-- Side Selection Buttons -->
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <button id="selectHeadsBtn" type="button" class="side-btn py-3.5 px-4 rounded-2xl border-2 border-amber-400 bg-amber-400/15 text-amber-300 font-extrabold text-sm flex items-center justify-center gap-2 transition">
+          <span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-xs flex items-center justify-center font-black">H</span>
+          HEADS
+        </button>
+        <button id="selectTailsBtn" type="button" class="side-btn py-3.5 px-4 rounded-2xl border-2 border-slate-700 bg-slate-800/60 text-slate-300 font-extrabold text-sm flex items-center justify-center gap-2 transition">
+          <span class="w-5 h-5 rounded-full bg-sky-400 text-slate-950 text-xs flex items-center justify-center font-black">T</span>
+          TAILS
+        </button>
+      </div>
+
       <!-- Bet Amount Controls (Min: 0 tBNB) -->
       <div class="mb-4">
         <div class="flex items-center justify-between text-xs mb-1.5">
@@ -10,451 +188,178 @@
           <input id="betAmountInput" type="number" min="0" step="any" value="0" placeholder="0" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2.5 font-mono-code text-sm font-bold text-white outline-none" />
           <button type="button" id="halfBetBtn" class="px-2.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-mono-code text-xs font-bold text-slate-300">½</button>
           <button type="button" id="doubleBetBtn" class="px-2.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-mono-code text-xs font-bold text-slate-300">2x</button>
-          <button type="button" id="maxBetBtn" class="px-2.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-mono-code text-xs font-bold text-amber-300">MAX</button>
+          <button type="button" id="maxBetBtn" class="px-2.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-mono-code text-xs font-bold text-amber-400">MAX</button>
         </div>
 
-        <!-- Quick Presets (Includes 0 Free Flip) -->
-        <div class="grid grid-cols-5 gap-1.5 font-mono-code text-[11px]">
-          <button type="button" onclick="setBetPreset(0)" class="py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold">0 (Free)</button>
-          <button type="button" onclick="setBetPreset(0.001)" class="py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800">0.001</button>
-          <button type="button" onclick="setBetPreset(0.01)" class="py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800">0.01</button>
-          <button type="button" onclick="setBetPreset(0.05)" class="py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800">0.05</button>
-          <button type="button" onclick="setBetPreset(0.1)" class="py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800">0.1</button>
+        <!-- Quick Presets -->
+        <div class="grid grid-cols-5 gap-1.5">
+          <button type="button" data-bet="0" class="bet-preset py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[11px] font-mono-code font-bold text-emerald-300 border border-slate-700/70">0 (Free)</button>
+          <button type="button" data-bet="0.005" class="bet-preset py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[11px] font-mono-code font-bold text-slate-300 border border-slate-700/70">0.005</button>
+          <button type="button" data-bet="0.01" class="bet-preset py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[11px] font-mono-code font-bold text-slate-300 border border-slate-700/70">0.01</button>
+          <button type="button" data-bet="0.05" class="bet-preset py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[11px] font-mono-code font-bold text-slate-300 border border-slate-700/70">0.05</button>
+          <button type="button" data-bet="0.1" class="bet-preset py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[11px] font-mono-code font-bold text-slate-300 border border-slate-700/70">0.10</button>
         </div>
       </div>
 
-      <!-- Primary Flip Button -->
-      <button id="flipCoinBtn" type="button" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 active:scale-98 transition text-slate-950 font-extrabold text-sm sm:text-base shadow-lg neon-gold">
-        FLIP COIN (0 tBNB)
+      <!-- Flip Action Button -->
+      <button id="flipCoinBtn" type="button" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:brightness-105 active:scale-[0.99] text-slate-950 font-black text-base tracking-wide shadow-xl shadow-amber-500/20 transition">
+        FLIP COIN NOW
       </button>
+
+      <!-- Quick Cashier Shortcut -->
+      <div class="grid grid-cols-2 gap-2.5 mt-3">
+        <button id="quickDepositBtn" type="button" class="py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-xs transition">
+          ↓ Deposit tBNB
+        </button>
+        <button id="quickWithdrawBtn" type="button" class="py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 font-bold text-xs transition">
+          ↑ Withdraw tBNB
+        </button>
+      </div>
     </section>
 
-    <!-- Live Flip History -->
-    <section class="w-full max-w-md glass-panel rounded-2xl p-3.5 border border-slate-800">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Recent Flips</span>
-        <span class="text-[10px] font-mono-code text-slate-500">Min Bet: 0 tBNB • 1.95x</span>
+    <!-- Recent Flips History -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Recent Game History</h2>
+        <span id="statsSummaryText" class="text-[11px] font-mono-code text-slate-400">0 Flips</span>
       </div>
-      <div id="flipHistoryList" class="space-y-1.5 max-h-36 overflow-y-auto text-[11px] font-mono-code">
-        <div class="text-slate-500 italic">No flips yet. Pick Heads or Tails to play (0 tBNB allowed)!</div>
+      <div id="flipHistoryList" class="space-y-2 max-h-52 overflow-y-auto text-xs">
+        <p class="text-slate-500 text-center py-4">No flips yet. Place a 0 tBNB or staked flip above!</p>
       </div>
     </section>
+
   </main>
-<!-- ... existing code ... -->
-      <!-- ========== DEPOSIT TAB (Min: 0 tBNB) ========== -->
-      <div id="depositPanel" class="space-y-3">
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 space-y-1.5 text-xs">
+
+  <!-- Cashier & Admin Modal -->
+  <div id="cashierModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-base font-black text-white">BSC Testnet Cashier</h3>
+          <p class="text-xs text-slate-400">In-Game Balance: <strong id="modalBalanceText" class="font-mono-code text-emerald-400">0.0000 tBNB</strong></p>
+        </div>
+        <button id="closeCashierBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:text-white font-bold">✕</button>
+      </div>
+
+      <!-- Modal Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800 mb-4">
+        <button id="tabDepositBtn" type="button" class="cashier-tab py-2 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950">Deposit</button>
+        <button id="tabWithdrawBtn" type="button" class="cashier-tab py-2 rounded-xl text-xs font-extrabold text-slate-400">Withdraw</button>
+        <button id="tabAdminBtn" type="button" class="hidden cashier-tab py-2 rounded-xl text-xs font-extrabold text-amber-300">👑 Admin</button>
+      </div>
+
+      <!-- DEPOSIT PANEL -->
+      <div id="depositPanel" class="space-y-3.5">
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 text-xs space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-slate-400">Main Treasury Wallet (BSC Testnet):</span>
-            <button id="copyTreasuryBtn" type="button" class="text-[10px] font-mono-code text-amber-400 hover:underline">Copy 📋</button>
+            <span class="text-slate-400">Main Treasury Address:</span>
+            <button id="copyTreasuryBtn" type="button" class="text-amber-400 font-bold hover:underline">Copy 📋</button>
           </div>
-          <div class="font-mono-code text-[11px] text-amber-300 break-all bg-slate-950 p-2 rounded-xl border border-slate-800">
+          <p class="font-mono-code text-[11px] text-slate-200 break-all bg-slate-900 p-2 rounded-lg border border-slate-800">
             0xee330A96A8BF50D097d8dd73093717ABd544bb33
-          </div>
-          <p class="text-[10px] text-slate-400 leading-relaxed">
-            Minimum deposit is <strong>0 tBNB</strong>. Sending 0 tBNB broadcasts a zero-value on-chain verification transaction to the treasury wallet.
           </p>
+          <p class="text-[11px] text-slate-400">Deposits confirm automatically on BSC Testnet (Chain ID 97). Min: <strong>0 tBNB</strong>.</p>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">Deposit Amount (tBNB • Min: 0)</label>
-          <div class="flex gap-1.5">
-            <input id="depositAmountInput" type="number" min="0" step="any" value="0" placeholder="0" class="w-full bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 font-mono-code text-sm text-white outline-none" />
-            <button type="button" onclick="setDepositPreset(0)" class="px-2.5 rounded-xl bg-slate-800 text-xs font-mono-code text-emerald-300 hover:bg-slate-700">0</button>
-            <button type="button" onclick="setDepositPreset(0.01)" class="px-2.5 rounded-xl bg-slate-800 text-xs font-mono-code text-amber-300 hover:bg-slate-700">0.01</button>
-            <button type="button" onclick="setDepositPreset(0.05)" class="px-2.5 rounded-xl bg-slate-800 text-xs font-mono-code text-amber-300 hover:bg-slate-700">0.05</button>
-            <button type="button" onclick="setDepositPreset(0.1)" class="px-2.5 rounded-xl bg-slate-800 text-xs font-mono-code text-amber-300 hover:bg-slate-700">0.1</button>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Deposit Amount (tBNB) • Min: 0</label>
+          <input id="depositAmountInput" type="number" min="0" step="any" value="0.01" placeholder="0" class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 font-mono-code text-sm font-bold text-white outline-none" />
+          <div class="grid grid-cols-4 gap-1.5 mt-2">
+            <button type="button" data-dep="0" class="dep-preset py-1.5 rounded-lg bg-slate-800 text-xs font-mono-code font-bold text-emerald-300">0</button>
+            <button type="button" data-dep="0.01" class="dep-preset py-1.5 rounded-lg bg-slate-800 text-xs font-mono-code font-bold text-slate-300">0.01</button>
+            <button type="button" data-dep="0.05" class="dep-preset py-1.5 rounded-lg bg-slate-800 text-xs font-mono-code font-bold text-slate-300">0.05</button>
+            <button type="button" data-dep="0.1" class="dep-preset py-1.5 rounded-lg bg-slate-800 text-xs font-mono-code font-bold text-slate-300">0.10</button>
           </div>
         </div>
 
-        <button id="executeDepositBtn" type="button" class="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-98 transition text-slate-950 font-extrabold text-xs sm:text-sm neon-gold">
-          Deposit 0 tBNB to Treasury
+        <button id="submitDepositBtn" type="button" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition">
+          Send & Confirm Deposit
         </button>
 
-        <!-- Manual TX Hash Verification -->
-        <details class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5 text-[11px]">
-          <summary class="cursor-pointer font-semibold text-slate-300">🔍 Already sent tBNB? Verify TX Hash</summary>
-          <div class="mt-2 flex gap-1.5">
-            <input id="manualTxHashInput" type="text" placeholder="Paste 0x... BSC Testnet TX hash" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono-code text-[11px] text-white outline-none" />
-            <button id="verifyTxHashBtn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold shrink-0">Verify</button>
-          </div>
-        </details>
-      </div>
-
-      <!-- ========== WITHDRAW TAB (Min: 0 tBNB) ========== -->
-      <div id="withdrawPanel" class="hidden space-y-3">
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 space-y-1 text-xs">
-          <div class="flex justify-between">
-            <span class="text-slate-400">Available Game Balance:</span>
-            <span id="modalWithdrawAvail" class="font-mono-code font-bold text-emerald-400">0.0000 tBNB</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-slate-400">Minimum Withdrawal:</span>
-            <span class="font-mono-code text-emerald-300">0 tBNB (No Minimum)</span>
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">Recipient BSC Testnet Address (0x...)</label>
-          <input id="withdrawAddressInput" type="text" placeholder="0x... wallet address" class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2 font-mono-code text-xs text-white outline-none" />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">Withdraw Amount (tBNB • Min: 0)</label>
+        <!-- Manual TX Hash Verification Fallback -->
+        <div class="pt-3 border-t border-slate-800">
+          <p class="text-[11px] text-slate-400 mb-1.5">Already sent tBNB manually? Paste BSC Testnet TX Hash to verify:</p>
           <div class="flex gap-1.5">
-            <input id="withdrawAmountInput" type="number" min="0" step="any" value="0" placeholder="0" class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2 font-mono-code text-sm text-white outline-none" />
-            <button id="maxWithdrawBtn" type="button" class="px-3 rounded-xl bg-slate-800 text-xs font-mono-code text-emerald-300 hover:bg-slate-700">MAX</button>
+            <input id="manualTxHashInput" type="text" placeholder="0x..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 font-mono-code text-xs text-white outline-none" />
+            <button id="verifyTxHashBtn" type="button" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs px-3 py-2 rounded-xl">Verify</button>
           </div>
         </div>
-
-        <button id="executeWithdrawBtn" type="button" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-98 transition text-slate-950 font-extrabold text-xs sm:text-sm neon-emerald">
-          Submit Withdrawal Request (0 tBNB)
-        </button>
       </div>
-<!-- ... existing code ... -->
-    /*************************************************************************
-     * 3. CONSTANTS & APPLICATION STATE (MIN BET / DEPOSIT / WITHDRAW = 0)
-     *************************************************************************/
-    const TREASURY_ADDRESS = '0xee330A96A8BF50D097d8dd73093717ABd544bb33';
-    const BSC_TESTNET_CHAIN_ID = 97;
-    const BSC_TESTNET_HEX = '0x61';
-    const BSC_TESTNET_RPC = 'https://data-seed-prebsc-1-s1.binance.org:8545/';
-    const PAYOUT_MULTIPLIER = 1.95;
 
+      <!-- WITHDRAW PANEL -->
+      <div id="withdrawPanel" class="hidden space-y-3.5">
+        <div class="bg-sky-500/10 border border-sky-500/30 rounded-2xl p-3 text-xs text-sky-200">
+          Withdrawal requests are queued for manual payout from the treasury wallet. Minimum withdrawal: <strong>0 tBNB</strong>.
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Receiving BSC Testnet Wallet</label>
+          <input id="withdrawAddressInput" type="text" placeholder="0x..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 font-mono-code text-xs text-white outline-none" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <label class="font-bold text-slate-300">Withdraw Amount (tBNB) • Min: 0</label>
+            <button id="withdrawMaxBtn" type="button" class="text-amber-400 font-bold">Max Available</button>
+          </div>
+          <input id="withdrawAmountInput" type="number" min="0" step="any" value="0" placeholder="0" class="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-3.5 py-2.5 font-mono-code text-sm font-bold text-white outline-none" />
+        </div>
+
+        <button id="submitWithdrawBtn" type="button" class="w-full py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-sm shadow-lg shadow-sky-500/20 transition">
+          Request Manual Withdrawal
+        </button>
+
+        <!-- Player's Withdrawal Queue -->
+        <div class="pt-2 border-t border-slate-800">
+          <h4 class="text-xs font-bold text-slate-300 mb-2">Your Withdrawal Requests</h4>
+          <div id="playerWithdrawList" class="space-y-2 max-h-40 overflow-y-auto text-xs">
+            <p class="text-slate-500 text-center py-2">No withdrawal requests yet.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN PAYOUT PANEL (Only visible when connected as 0xee330A96A8BF50D097d8dd73093717ABd544bb33) -->
+      <div id="adminPanel" class="hidden space-y-3">
+        <div class="bg-amber-400/10 border border-amber-400/30 rounded-2xl p-3 text-xs text-amber-200 flex items-center justify-between">
+          <div>
+            <strong class="block text-amber-300">Admin Treasury Mode Active</strong>
+            Send manual tBNB payouts directly from your wallet.
+          </div>
+          <button id="exportPayoutsBtn" type="button" class="bg-amber-400 text-slate-950 font-bold px-2.5 py-1.5 rounded-lg text-[11px]">
+            Copy JSON
+          </button>
+        </div>
+
+        <div id="adminWithdrawQueue" class="space-y-2.5 max-h-72 overflow-y-auto text-xs">
+          <p class="text-slate-500 text-center py-4">No player withdrawal requests yet.</p>
+        </div>
+      </div>
+
+      <!-- Status Toast inside Modal -->
+      <p id="modalStatusMsg" class="mt-3 text-center text-xs font-semibold text-amber-300 min-h-[18px]"></p>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION (BSC TESTNET & MAIN TREASURY WALLET)
+    // =========================================================================
+    const TREASURY_ADDRESS = "0xee330A96A8BF50D097d8dd73093717ABd544bb33";
+    const BSC_TESTNET_CHAIN_ID_DEC = 97;
+    const BSC_TESTNET_CHAIN_ID_HEX = "0x61";
+    const BSC_TESTNET_RPC = "https://data-seed-prebsc-1-s1.binance.org:8545/";
+    const BSC_TESTNET_EXPLORER = "https://testnet.bscscan.com";
+
+    // Zero Minimum Limits as requested
     const MIN_BET_TBNB = 0;
     const MIN_DEPOSIT_TBNB = 0;
     const MIN_WITHDRAW_TBNB = 0;
-<!-- ... existing code ... -->
-    // Parse numeric input safely while allowing 0
-    function parseNonNegativeNumber(rawValue) {
-      if (rawValue === '' || rawValue === null || rawValue === undefined) return 0;
-      const num = Number(rawValue);
-      return Number.isFinite(num) && num >= 0 ? num : NaN;
-    }
+    const PAYOUT_MULTIPLIER = 1.95;
 
-    function updateBetUI() {
-      const raw = document.getElementById('betAmountInput').value;
-      const bet = parseNonNegativeNumber(raw);
-      const validBet = Number.isNaN(bet) ? 0 : bet;
-      const winAmount = validBet * PAYOUT_MULTIPLIER;
-      document.getElementById('potentialWinText').textContent = `${winAmount.toFixed(4)} tBNB`;
-      document.getElementById('flipCoinBtn').textContent = `FLIP COIN (${validBet} tBNB)`;
-    }
-
-    window.setBetPreset = function (val) {
-      document.getElementById('betAmountInput').value = val;
-      updateBetUI();
-    };
-
-    window.setDepositPreset = function (val) {
-      document.getElementById('depositAmountInput').value = val;
-      document.getElementById('executeDepositBtn').textContent = `Deposit ${val} tBNB to Treasury`;
-    };
-<!-- ... existing code ... -->
-    /*************************************************************************
-     * 6. DEPOSIT & ON-CHAIN VERIFICATION (ALLOWS >= 0 tBNB)
-     *************************************************************************/
-    async function handleDeposit() {
-      if (!state.connected || !state.signer) {
-        showToast('Connect your wallet first!', 'error');
-        await connectWallet();
-        return;
-      }
-
-      if (!(await ensureBscTestnet())) return;
-
-      const amount = parseNonNegativeNumber(document.getElementById('depositAmountInput').value);
-      if (Number.isNaN(amount) || amount < MIN_DEPOSIT_TBNB) {
-        showToast('Enter a valid deposit amount (0 or higher)', 'error');
-        return;
-      }
-
-      const btn = document.getElementById('executeDepositBtn');
-      btn.disabled = true;
-      btn.textContent = 'Confirm in Wallet...';
-
-      try {
-        const valueWei = ethers.parseEther(amount.toString());
-        addLog('DEPOSIT', `Sending ${amount} tBNB to Treasury ${TREASURY_ADDRESS}...`, 'info');
-
-        const tx = await state.signer.sendTransaction({
-          to: TREASURY_ADDRESS,
-          value: valueWei
-        });
-
-        addLog('TX_SENT', `TX Broadcasted: ${tx.hash}`, 'info');
-        showToast('Transaction sent! Confirming on BSC Testnet...', 'info');
-        btn.textContent = 'Waiting for Confirmation...';
-
-        const receipt = await tx.wait();
-        if (!receipt || receipt.status !== 1) {
-          throw new Error('Transaction reverted on BSC Testnet');
-        }
-
-        state.verifiedTxHashes.add(tx.hash.toLowerCase());
-        state.gameBalance = Number((state.gameBalance + amount).toFixed(8));
-        saveUserState();
-        updateAllBalanceUI();
-        refreshOnChainBalance();
-
-        addLog('DEPOSIT_OK', `Confirmed +${amount} tBNB | TX: ${tx.hash}`, 'success');
-        showToast(`Deposit Confirmed: +${amount} tBNB!`, 'success');
-      } catch (err) {
-        addLog('DEPOSIT_ERR', `Deposit failed: ${err.message}`, 'error');
-        showToast('Deposit cancelled or failed', 'error');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = `Deposit ${amount} tBNB to Treasury`;
-      }
-    }
-
-    // Verify a manually pasted TX hash against BSC Testnet RPC (Accepts value >= 0)
-    async function verifyManualTxHash() {
-      const hash = document.getElementById('manualTxHashInput').value.trim();
-      if (!hash.startsWith('0x') || hash.length !== 66) {
-        showToast('Enter a valid 66-character 0x... TX hash', 'error');
-        return;
-      }
-      if (state.verifiedTxHashes.has(hash.toLowerCase())) {
-        showToast('This TX hash has already been credited!', 'error');
-        return;
-      }
-
-      try {
-        addLog('VERIFY_TX', `Checking TX ${hash.slice(0, 12)}... on BSC Testnet`, 'info');
-        const rpcProvider = new ethers.JsonRpcProvider(BSC_TESTNET_RPC);
-        const [tx, receipt] = await Promise.all([
-          rpcProvider.getTransaction(hash),
-          rpcProvider.getTransactionReceipt(hash)
-        ]);
-
-        if (!tx || !receipt || receipt.status !== 1) {
-          showToast('Transaction not found or not confirmed on BSC Testnet', 'error');
-          return;
-        }
-        if (!tx.to || tx.to.toLowerCase() !== TREASURY_ADDRESS.toLowerCase()) {
-          showToast('TX recipient does not match Treasury Wallet!', 'error');
-          return;
-        }
-
-        const creditedAmount = Number(ethers.formatEther(tx.value));
-        if (creditedAmount < MIN_DEPOSIT_TBNB) {
-          showToast('TX amount below minimum deposit', 'error');
-          return;
-        }
-
-        state.verifiedTxHashes.add(hash.toLowerCase());
-        state.gameBalance = Number((state.gameBalance + creditedAmount).toFixed(8));
-        saveUserState();
-        updateAllBalanceUI();
-        document.getElementById('manualTxHashInput').value = '';
-
-        addLog('VERIFY_OK', `Verified & credited +${creditedAmount} tBNB from TX ${hash}`, 'success');
-        showToast(`Verified +${creditedAmount} tBNB!`, 'success');
-      } catch (err) {
-        addLog('VERIFY_ERR', `RPC verify error: ${err.message}`, 'error');
-        showToast('Could not verify TX hash right now', 'error');
-      }
-    }
-
-    /*************************************************************************
-     * 7. WITHDRAWAL REQUESTS & ADMIN PAYOUT PANEL (ALLOWS >= 0 tBNB)
-     *************************************************************************/
-    function handleWithdrawRequest() {
-      const recipient = document.getElementById('withdrawAddressInput').value.trim();
-      if (!ethers.isAddress(recipient)) {
-        showToast('Enter a valid 0x... BSC wallet address', 'error');
-        return;
-      }
-
-      const amount = parseNonNegativeNumber(document.getElementById('withdrawAmountInput').value);
-      if (Number.isNaN(amount) || amount < MIN_WITHDRAW_TBNB) {
-        showToast('Enter a valid withdrawal amount (0 or higher)', 'error');
-        return;
-      }
-      if (amount > state.gameBalance) {
-        showToast('Insufficient Game tBNB balance', 'error');
-        return;
-      }
-
-      state.gameBalance = Number((state.gameBalance - amount).toFixed(8));
-      saveUserState();
-
-      const req = {
-        id: `WD-${Date.now().toString(36).toUpperCase()}`,
-        recipient: recipient,
-        amount: amount,
-        status: 'PENDING',
-        txHash: '',
-        createdAt: new Date().toLocaleString()
-      };
-
-      state.withdrawRequests.unshift(req);
-      saveWithdrawRequests();
-      updateAllBalanceUI();
-      renderWithdrawList();
-      renderAdminQueue();
-
-      addLog('WITHDRAW_REQ', `Submitted ${req.id}: ${amount} tBNB -> ${recipient}`, 'success');
-      showToast(`Withdrawal Request ${req.id} (${amount} tBNB) submitted!`, 'success');
-    }
-<!-- ... existing code ... -->
-    // Admin one-click send tBNB & mark paid (Supports 0 tBNB test payouts as well)
-    window.adminPayRequest = async function (reqId) {
-      if (!state.isAdmin) {
-        showToast('Connect with Main Treasury Wallet to send payouts', 'error');
-        return;
-      }
-      if (!(await ensureBscTestnet())) return;
-
-      const req = state.withdrawRequests.find((r) => r.id === reqId);
-      if (!req || req.status === 'PAID') return;
-
-      try {
-        addLog('ADMIN_PAY', `Sending ${req.amount} tBNB to ${req.recipient}...`, 'info');
-        const tx = await state.signer.sendTransaction({
-          to: req.recipient,
-          value: ethers.parseEther(req.amount.toString())
-        });
-        showToast('Sending payout TX on BSC Testnet...', 'info');
-        await tx.wait();
-
-        req.status = 'PAID';
-        req.txHash = tx.hash;
-        saveWithdrawRequests();
-        renderWithdrawList();
-        renderAdminQueue();
-        refreshOnChainBalance();
-
-        addLog('ADMIN_PAID', `Paid ${req.id} (${req.amount} tBNB) | TX: ${tx.hash}`, 'success');
-        showToast(`Paid ${req.amount} tBNB to player!`, 'success');
-      } catch (err) {
-        addLog('ADMIN_ERR', `Payout failed: ${err.message}`, 'error');
-        showToast('Admin payout cancelled or failed', 'error');
-      }
-    };
-<!-- ... existing code ... -->
-    /*************************************************************************
-     * 8. COIN FLIP GAME ENGINE (1.95x MULTIPLIER • MIN BET = 0 tBNB)
-     *************************************************************************/
+    // App State
+    let provider = null;
+    let signer = null;
+    let userAddress = null;
+    let selectedSide = "HEADS";
     let isFlipping = false;
-
-    async function flipCoin() {
-      if (isFlipping) return;
-
-      const bet = parseNonNegativeNumber(document.getElementById('betAmountInput').value);
-      if (Number.isNaN(bet) || bet < MIN_BET_TBNB) {
-        showToast('Enter a valid bet amount (0 or higher)', 'error');
-        return;
-      }
-      if (bet > state.gameBalance) {
-        showToast('Insufficient Game tBNB balance! Deposit tBNB or bet 0.', 'error');
-        return;
-      }
-
-      isFlipping = true;
-      const flipBtn = document.getElementById('flipCoinBtn');
-      flipBtn.disabled = true;
-      flipBtn.textContent = 'FLIPPING...';
-
-      // Deduct stake (0 if free bet)
-      state.gameBalance = Number((state.gameBalance - bet).toFixed(8));
-      saveUserState();
-      updateAllBalanceUI();
-
-      // Determine outcome (50/50 fair flip)
-      const outcome = Math.random() < 0.5 ? 'HEADS' : 'TAILS';
-      const won = outcome === state.selectedSide;
-      const payout = won ? Number((bet * PAYOUT_MULTIPLIER).toFixed(8)) : 0;
-
-      // Animate 3D Coin
-      const coinEl = document.getElementById('coin3d');
-      const statusEl = document.getElementById('coinResultStatus');
-      statusEl.textContent = `Flipping for ${state.selectedSide} (${bet} tBNB)...`;
-      statusEl.className = 'text-xs font-mono-code text-amber-300';
-
-      coinEl.classList.remove('flip-to-heads', 'flip-to-tails');
-      void coinEl.offsetWidth; // Trigger reflow to restart CSS keyframe
-      coinEl.classList.add(outcome === 'HEADS' ? 'flip-to-heads' : 'flip-to-tails');
-
-      await new Promise((r) => setTimeout(r, 1450));
-
-      if (won) {
-        state.gameBalance = Number((state.gameBalance + payout).toFixed(8));
-        saveUserState();
-        updateAllBalanceUI();
-        statusEl.textContent = `${outcome}! YOU WON +${payout.toFixed(4)} tBNB`;
-        statusEl.className = 'text-xs font-mono-code font-bold text-emerald-400';
-        showToast(`🎉 ${outcome}! Won +${payout.toFixed(4)} tBNB!`, 'success');
-      } else {
-        statusEl.textContent = `${outcome}! Better luck next flip`;
-        statusEl.className = 'text-xs font-mono-code font-bold text-rose-400';
-      }
-
-      // Record Flip History
-      const historyList = document.getElementById('flipHistoryList');
-      if (historyList.querySelector('.italic')) historyList.innerHTML = '';
-      const row = document.createElement('div');
-      row.className = 'flex items-center justify-between bg-slate-950/90 border border-slate-800/80 rounded-xl px-2.5 py-1.5';
-      row.innerHTML = `
-        <span>Pick: <strong class="text-white">${state.selectedSide}</strong> • Result: <strong class="${outcome === 'HEADS' ? 'text-amber-300' : 'text-sky-300'}">${outcome}</strong></span>
-        <span class="font-bold ${won ? 'text-emerald-400' : 'text-rose-400'}">${won ? `+${payout.toFixed(4)}` : `-${bet.toFixed(4)}`} tBNB</span>
-      `;
-      historyList.prepend(row);
-
-      addLog('FLIP', `Side: ${state.selectedSide} | Outcome: ${outcome} | Bet: ${bet} | Won: ${payout}`, won ? 'success' : 'info');
-
-      isFlipping = false;
-      flipBtn.disabled = false;
-      updateBetUI();
-    }
-<!-- ... existing code ... -->
-    document.getElementById('halfBetBtn').addEventListener('click', () => {
-      const cur = parseNonNegativeNumber(document.getElementById('betAmountInput').value) || 0;
-      setBetPreset(Number((cur / 2).toFixed(6)));
-    });
-    document.getElementById('doubleBetBtn').addEventListener('click', () => {
-      const cur = parseNonNegativeNumber(document.getElementById('betAmountInput').value) || 0;
-      setBetPreset(Number((cur * 2).toFixed(6)));
-    });
-    document.getElementById('maxBetBtn').addEventListener('click', () => {
-      setBetPreset(Number(state.gameBalance.toFixed(6)));
-    });
-
-    document.getElementById('flipCoinBtn').addEventListener('click', flipCoin);
-
-    // Cashier Modal Controls
-    const cashierModal = document.getElementById('cashierModal');
-    document.getElementById('openCashierBtn').addEventListener('click', () => {
-      updateAllBalanceUI();
-      renderWithdrawList();
-      renderAdminQueue();
-      cashierModal.classList.remove('hidden');
-    });
-    document.getElementById('closeCashierBtn').addEventListener('click', () => {
-      cashierModal.classList.add('hidden');
-    });
-
-    // Tabs
-    document.getElementById('tabDeposit').addEventListener('click', () => switchCashierTab('deposit'));
-    document.getElementById('tabWithdraw').addEventListener('click', () => switchCashierTab('withdraw'));
-    document.getElementById('tabAdmin').addEventListener('click', () => switchCashierTab('admin'));
-
-    document.getElementById('depositAmountInput').addEventListener('input', (e) => {
-      const val = parseNonNegativeNumber(e.target.value);
-      const displayVal = Number.isNaN(val) ? 0 : val;
-      document.getElementById('executeDepositBtn').textContent = `Deposit ${displayVal} tBNB to Treasury`;
-    });
-
-    document.getElementById('withdrawAmountInput').addEventListener('input', (e) => {
-      const val = parseNonNegativeNumber(e.target.value);
-      const displayVal = Number.isNaN(val) ? 0 : val;
-      document.getElementById('executeWithdrawBtn').textContent = `Submit Withdrawal Request (${displayVal} tBNB)`;
-    });
-
-    document.getElementById('maxWithdrawBtn').addEventListener('click', () => {
-      const maxVal = Number(state.gameBalance.toFixed(6));
-      document.getElementById('withdrawAmountInput').value = maxVal;
-      document.getElementById('executeWithdrawBtn').textContent = `Submit Withdrawal Request (${maxVal} tBNB)`;
-    });
-<!-- ... existing code ... -->
+    let c
